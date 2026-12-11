@@ -1,5 +1,10 @@
 # Changelog for package websocket
 
+tros_2.3.4 (2026-12-11)
+------------------
+1. 右栏新增 Box category and ID 选项（默认不勾选）：控制检测框旁信息面板头部的目标类别与跟踪 ID 显示。
+2. Human body segmentation 选项（默认勾选）的渲染改为人脸区域马赛克（前端像素化），取代绿色填充多边形。
+
 tros_2.3.3 (2025-12-18)
 ------------------
 1. 更新接收分割数据时的字段 "segmentation"

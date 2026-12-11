@@ -45,8 +45,92 @@ RenderFrame.prototype.renderVideo = function (imageUrl, frame) {
   var _this = this;
   this.imgMain.src = imageUrl;
   this.imgMain.onload = function () {
+    // 人脸马赛克图层: 新帧像素就绪后重画补丁 (原图不重编码)
+    if (messageShowSelect.floatMatrixsMask) {
+      _this.applyMosaic(frame);
+    } else if (_this.mosaicLayer) {
+      // 取消勾选后清除残留补丁
+      _this.mosaicCtx.clearRect(0, 0, _this.mosaicLayer.width, _this.mosaicLayer.height);
+    }
     _this.renderFrameStart(frame);
   }
+}
+
+// 收集所有 target_img 多边形 (mask 点集, 图像像素坐标)
+RenderFrame.prototype.collectMaskPolys = function (frame) {
+  var polys = [];
+  (frame.smartMsgData || []).map(item => {
+    if (item && item.segmentation) {
+      item.segmentation.map(seg => {
+        if (seg.type === 'target_img' && seg.data && seg.data.length > 2) {
+          polys.push(seg.data);
+        }
+      });
+    }
+  });
+  return polys;
+}
+
+// 马赛克图层: 插在原图 img 与画框 canvas 之间 (DOM 顺序即堆叠顺序)
+RenderFrame.prototype.ensureMosaicLayer = function () {
+  if (this.mosaicLayer) return this.mosaicLayer;
+  var cvs = document.createElement('canvas');
+  cvs.className = 'layer';
+  this.imgMain.parentNode.insertBefore(cvs, this.imgMain.nextSibling);
+  this.mosaicLayer = cvs;
+  this.mosaicCtx = cvs.getContext('2d');
+  return cvs;
+}
+
+// 人脸区域马赛克: 只把多边形区域的像素化补丁画到图层上, 原图不重编码
+RenderFrame.prototype.applyMosaic = function (frame) {
+  var polys = this.collectMaskPolys(frame);
+  var layer = this.ensureMosaicLayer();
+  var ctx = this.mosaicCtx;
+  var img = this.imgMain;
+  var w = img.naturalWidth, h = img.naturalHeight;
+  if (layer.width !== w || layer.height !== h) {
+    layer.width = w || 1;
+    layer.height = h || 1;
+  }
+  // 清上一帧补丁 (无多边形时图层保持透明, 原图直接透出)
+  ctx.clearRect(0, 0, layer.width, layer.height);
+  if (!polys.length || !w || !h) return;
+  polys.map(pts => {
+    var minX = w, minY = h, maxX = 0, maxY = 0;
+    pts.map(p => {
+      minX = Math.min(minX, p['x_']);
+      maxX = Math.max(maxX, p['x_']);
+      minY = Math.min(minY, p['y_']);
+      maxY = Math.max(maxY, p['y_']);
+    });
+    minX = Math.max(0, minX);
+    minY = Math.max(0, minY);
+    maxX = Math.min(w, maxX);
+    maxY = Math.min(h, maxY);
+    var bw = maxX - minX, bh = maxY - minY;
+    if (bw < 4 || bh < 4) return;
+    // 马赛克块大小随人脸大小缩放, 小脸不低于 8px 块
+    var cell = Math.max(8, Math.round(Math.min(bw, bh) / 6));
+    var tw = Math.max(1, Math.round(bw / cell));
+    var th = Math.max(1, Math.round(bh / cell));
+    var tiny = document.createElement('canvas');
+    tiny.width = tw;
+    tiny.height = th;
+    var tctx = tiny.getContext('2d');
+    tctx.drawImage(img, minX, minY, bw, bh, 0, 0, tw, th);
+    ctx.save();
+    ctx.beginPath();
+    pts.map((p, i) => {
+      if (i === 0) ctx.moveTo(p['x_'], p['y_']);
+      else ctx.lineTo(p['x_'], p['y_']);
+    });
+    ctx.closePath();
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tiny, 0, 0, tw, th, minX, minY, bw, bh);
+    ctx.restore();
+  });
 }
 
 // 性能数据
@@ -69,7 +153,8 @@ RenderFrame.prototype.renderFrameStart = function ({ smartMsgData }) { // frame
       if (item) {
         if (item.boxes.length) {
           this.renderFrameBoxes(item.boxes, item.fall.fallShow);
-          if (item.attributes && item.attributes.box) {
+          if (item.attributes && item.attributes.box &&
+              (messageShowSelect.boxLabel || item.attributes.attributes.length)) {
             htmls1 += this.renderAttributes(item.attributes, item.id);
           }
         }
@@ -97,8 +182,8 @@ RenderFrame.prototype.renderFrameBoxes = function (boxes, fall) {
     color = [254, 108, 113];
   }
   boxes.map(item => {
-    // drawBodyBoxId
-    this.smartCanvas1.drawBodyBox(item.p1, item.p2, color);
+    // drawBodyBoxId, box with gender color takes precedence
+    this.smartCanvas1.drawBodyBox(item.p1, item.p2, item.color || color);
     // this.smartCanvas1.drawBodyBox(item.p1, item.p2, color,  id);
   })
 }
@@ -128,7 +213,8 @@ RenderFrame.prototype.renderFramePoints = function (points) {
 
 RenderFrame.prototype.createTemplateAttributesHtml = function (attributes, id, className, top, left) {
   let html = `<li class="${className}" style="top:${top}; left:${left}"><ol>`
-  if (typeof attributes.type !== 'undefined') {
+  // 检测框类别+ID 标签 (右栏 boxLabel 开关, 默认不勾选); 属性行仍走 Classification information
+  if (messageShowSelect.boxLabel && typeof attributes.type !== 'undefined') {
     html += `<li class="${attributes.type}">${attributes.type}
       ${typeof id !== 'undefined' && id > 0 ? `: ${id}`: ''}
       ${typeof attributes.score !== 'undefined' && attributes.score > 0 ? `(${attributes.score.toFixed(3)})` : ''}
@@ -168,7 +254,7 @@ RenderFrame.prototype.calculateOffset = function (width, height) {
 RenderFrame.prototype.renderAttributes = function (attributes, id) {
   let box = attributes.box;
   let len = attributes.attributes.length;
-  if (typeof attributes.type !== 'undefined') {
+  if (messageShowSelect.boxLabel && typeof attributes.type !== 'undefined') {
     len += 1;
   }
   let className = 'attribute-panel small';
@@ -218,8 +304,6 @@ RenderFrame.prototype.segmentation = function (segmentation) {
     if (item.data && item.data.length) {
       if (item.type === 'full_img') {
         this.smartCanvas2.drawFloatMatrixs(item);
-      } else if (item.type === 'target_img') {
-        this.smartCanvas2.drawSegmentBorder(item.data, 'rgba(0, 255, 25, 0.5)');
       }
     }
   })

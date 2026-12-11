@@ -36,6 +36,10 @@
           <label>Detection frames (human body frame, head frame, face frame, car and non-motor vehicle detection frames, parking spaces, other detection frames (pets, chairs, etc.)</label>
         </li>
         <li>
+          <input class="message-show" type="checkbox" name="item" dataType="boxLabel">
+          <label>Box category and ID (detection frame category and ID)</label>
+        </li>
+        <li>
           <input class="message-show" type="checkbox" name="item" dataType="handBox" checked="true">
           <label>Human hand (detection frame)</label>
         </li>
@@ -68,7 +72,7 @@
           <label>Cutout segmentation</label>
         </li>
         <li>
-          <input class="message-show" type="checkbox" name="item" dataType="floatMatrixsMask">
+          <input class="message-show" type="checkbox" name="item" dataType="floatMatrixsMask" checked="true">
           <label>Human body segmentation</label>
         </li>
         <li>
@@ -78,10 +82,6 @@
         <li>
           <input class="message-show" type="checkbox" name="item" dataType="scoreShow">
           <label>Model confidence</label>
-        </li>
-        <li>
-          <input class="message-show" type="checkbox" name="item" dataType="trackId" checked="true">
-          <label>TrackId</label>
         </li>
         <li>
           <input class="message-show" type="checkbox" name="item" dataType="depth" disabled='true'>

@@ -285,7 +285,7 @@ function transformData(buffer) {
       object['smartMsg_']['targets_'].map(item => {
         if (item) {
           let obj = {
-            id: messageShowSelect.trackId ? item['trackId_'] : undefined,
+            id: messageShowSelect.boxLabel ? item['trackId_'] : undefined,
             boxes: [],
             attributes: { attributes: [], type: item['type_'] },
             fall: { fallShow: false },
@@ -295,12 +295,28 @@ function transformData(buffer) {
           let labelBodyBox = null;
           let k = 0;
 
+          // 提取性别属性，用于检测框着色：male 深蓝、female 红
+          let genderValue = undefined;
+          if (item['attributes_'] && item['attributes_'].length) {
+            item['attributes_'].map(val => {
+              if (val['type_'] === 'gender') {
+                genderValue = val['value_'];
+              }
+            })
+          }
+          let genderColor = undefined;
+          if (genderValue === 1) {
+            genderColor = [0, 0, 139];   // male: dark blue
+          } else if (genderValue === -1) {
+            genderColor = [255, 0, 0];   // female: red
+          }
+
           // 检测框
           if (messageShowSelect.boxes && item['boxes_'] && item['boxes_'].length ) {
             item['boxes_'].map((val, ind) => {
               let boxs = transformBoxes(val)
               if (boxs) {
-                obj.boxes.push({ type: val['type_'] || '', p1: boxs.box1, p2: boxs.box2 });
+                obj.boxes.push({ type: val['type_'] || '', p1: boxs.box1, p2: boxs.box2, color: val['type_'] === 'face' ? genderColor : undefined });
 
                 if (ind === 0) {
                   obj.attributes.box = { p1: boxs.box1, p2: boxs.box2 }
@@ -373,10 +389,20 @@ function transformData(buffer) {
                   value: val['value_'],
                   score: messageShowSelect.scoreShow ? val['score_'] : undefined
                 };
-              } else if (messageShowSelect.attributes && val['valueString_']) {
+              } else if (messageShowSelect.attributes && (val['valueString_'] || val['type_'] === 'gender' || val['type_'] === 'age')) {
+                // gender/age 数值属性转可读文本：gender 显示 male/female，age 显示整数
+                let displayValue = val['valueString_'];
+                if (val['type_'] === 'gender') {
+                  displayValue = val['value_'] === 1 ? 'male' : 'female';
+                } else if (val['type_'] === 'age') {
+                  displayValue = String(Math.round(val['value_']));
+                }
+                if (val['type_'] && val['type_'].indexOf('mask_') === 0) {
+                  return;   // 掩码顶点只用于画多边形, 不进属性面板
+                }
                 obj.attributes.attributes.push({
                   type: val['type_'],
-                  value: val['valueString_'],
+                  value: displayValue,
                   score: messageShowSelect.scoreShow ? val['score_'] : undefined
                 })
               }

@@ -341,10 +341,9 @@ function transformData(buffer) {
                 let bodyType = messageShowSelect.body ? '' : 'body_landmarks'
                 let faceType = messageShowSelect.face ? '' : 'face_landmarks'
                 if (val['type_'] === 'mask') {
-                  // 目标分割
-                  if (messageShowSelect.floatMatrixsMask) {
-                    obj.segmentation.push({ type: 'target_img', data: val['points_'] })
-                  }
+                  // 人脸 mask 多边形: 数据常驻, 渲染由 Face mosaic(马赛克) /
+                  // Human body segmentation(绿色多边形) 各自在渲染层门控
+                  obj.segmentation.push({ type: 'target_img', data: val['points_'] })
                 } else if (val['type_'] === 'hand_landmarks') {
                   if (messageShowSelect.handMarks) {
                     obj.points.push({ type: val['type_'], skeletonPoints: transformPoints(val['points_'])})

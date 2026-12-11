@@ -46,7 +46,7 @@ RenderFrame.prototype.renderVideo = function (imageUrl, frame) {
   this.imgMain.src = imageUrl;
   this.imgMain.onload = function () {
     // 人脸马赛克图层: 新帧像素就绪后重画补丁 (原图不重编码)
-    if (messageShowSelect.floatMatrixsMask) {
+    if (messageShowSelect.faceMosaic) {
       _this.applyMosaic(frame);
     } else if (_this.mosaicLayer) {
       // 取消勾选后清除残留补丁
